@@ -4,7 +4,7 @@ the frozen encoders (downloads AION-1 base from Hugging Face and DINOv2 from tor
 import numpy as np
 import torch
 import pytest
-from conftest import sersic_galaxy
+from testing_utils import sersic_galaxy
 
 torch.set_grad_enabled(False)
 

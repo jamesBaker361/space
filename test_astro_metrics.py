@@ -1,6 +1,6 @@
 import numpy as np
 import astro_metrics as A
-from conftest import sersic_galaxy
+from testing_utils import sersic_galaxy
 
 
 def gaussian(size=96,sigma=4.0,q=1.0,theta=0.0,total=10.0):
