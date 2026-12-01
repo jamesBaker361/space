@@ -1,0 +1,11 @@
+data/
+weights/
+outputs/
+wandb/
+mlruns/
+mlflow/
+slurm_chip/
+jobs.txt
+__pycache__/
+.pytest_cache/
+*.tmp

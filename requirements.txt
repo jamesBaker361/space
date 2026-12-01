@@ -1,0 +1,24 @@
+# on top of the cluster's p11 env (PyTorch with CUDA already installed):
+#   conda activate p11 && pip install -r requirements.txt && pip install -e AION
+accelerate
+timm
+transformers
+omegaconf
+torchdiffeq
+einops
+regex
+jaxtyping
+huggingface_hub
+safetensors
+h5py
+astropy
+scipy
+scikit-learn
+torchmetrics
+torch-fidelity
+sep
+photutils
+statmorph
+galsim
+wandb
+pytest

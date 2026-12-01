@@ -1,0 +1,80 @@
+# stage 3 (after 2): for every finished run, sample the test set and evaluate:
+#   final          the last EMA weights, unguided (every method's main number)
+#   final_guided   the method's published guided sampler (experiment_config.GUIDED)
+#   <step>         EMA snapshots (convergence curve; GPU metrics only)
+# each sample job is followed by evaluate.py (GPU) and, for final tags, evaluate_astro.py (CPU). The real-data ceiling
+# of each setting goes first: it also builds the cached reference features/statistics, and every other evaluation of
+# this batch waits for it (no two jobs build the same cache)
+# usage: python scripts/gen_3_sample.py [setting ...] | bash
+import os
+import sys
+import glob
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+from experiment_config import (selected_settings,runs,sbatch,done,GUIDED,SNAPSHOTS,SMALL_GPU_SCRIPT,TRAIN_SCRIPT,
+                               CPU_SCRIPT,ASTROGEN_ENV)
+
+ASTRO_CPU=f"--mem=32000 --time=2-00:00:00 {CPU_SCRIPT}"
+submitted=set()
+
+
+def evaluate_jobs(job,samples,final,after,ref_jobs):
+    lines=[]
+    metrics=samples.replace("samples_","metrics_").replace(".npz",".json")
+    astro=samples.replace("samples_","astro_").replace(".npz",".json")
+    if not os.path.exists(metrics):
+        lines.append(sbatch(f"eval_{job}",f"eval/{job}",f"evaluate.py --samples {samples}",script=SMALL_GPU_SCRIPT,
+                            after=after+ref_jobs["gpu"]))
+    if final and not os.path.exists(astro):
+        lines.append(sbatch(f"astro_{job}",f"eval/{job}_astro",f"evaluate_astro.py --samples {samples}",script=ASTRO_CPU,
+                            after=after+ref_jobs["cpu"]))
+    return lines
+
+
+for setting in selected_settings():
+    # the real-data ceiling (and the reference caches)
+    ref_jobs={"gpu":[],"cpu":[]}
+    real=f"outputs/real_{setting}/samples_final.npz"
+    if not os.path.exists(real.replace("samples_","metrics_").replace(".npz",".json")):
+        print(sbatch(f"real_{setting}",f"eval/real_{setting}",f"evaluate.py --real {setting}",script=SMALL_GPU_SCRIPT))
+        ref_jobs["gpu"]=[f"real_{setting}"]
+    if not os.path.exists(real.replace("samples_","astro_").replace(".npz",".json")):
+        after=[f"real_{setting}"] if ref_jobs["gpu"] else []
+        print(sbatch(f"astro_real_{setting}",f"eval/real_{setting}_astro",f"evaluate_astro.py --samples {real}",
+                     script=ASTRO_CPU,after=after))
+        ref_jobs["cpu"]=[f"astro_real_{setting}"]
+
+    for name,r in runs(setting).items():
+        if r["kind"]=="rae1":
+            continue
+        if not done(name):
+            print(f"# {name}: not trained yet",file=sys.stderr)
+            continue
+        out_dir=f"outputs/{name}_{setting}" if r.get("uncond") else f"outputs/{name}"
+        if r["kind"]=="astrogen":
+            samples=f"{out_dir}/samples_final.npz"
+            job=f"{name}_{setting}"
+            after=[]
+            if not os.path.exists(samples):
+                print(sbatch(f"sample_{job}",f"sample/{job}",f"astrogen_run.py sample --name {name} --model {r['model']}",
+                             script=TRAIN_SCRIPT,env=ASTROGEN_ENV))
+                after=[f"sample_{job}"]
+            for line in evaluate_jobs(job,samples,True,after,ref_jobs):
+                print(line)
+            continue
+        tags=[("final","",True)]
+        if r["method"] in GUIDED:
+            tags.append(("final_guided",f"--tag guided {GUIDED[r['method']]}",True))
+        for step in SNAPSHOTS:
+            if os.path.exists(f"weights/{name}/ema_{step:07d}.pt"):
+                tags.append((str(step),f"--step {step}",False))
+        for tag,flags,final in tags:
+            samples=f"{out_dir}/samples_{tag}.npz"
+            job=f"{name}_{setting}_{tag}"
+            after=[]
+            if not os.path.exists(samples):
+                eval_cond=f"--eval_cond {setting}" if r.get("uncond") else ""
+                print(sbatch(f"sample_{job}",f"sample/{job}",f"sample.py --run {name} {eval_cond} {flags}",
+                             script=SMALL_GPU_SCRIPT))
+                after=[f"sample_{job}"]
+            for line in evaluate_jobs(job,samples,final,after,ref_jobs):
+                print(line)

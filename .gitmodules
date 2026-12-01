@@ -1,0 +1,30 @@
+[submodule "REPA"]
+	path = REPA
+	url = https://github.com/sihyun-yu/REPA.git
+[submodule "RAE"]
+	path = RAE
+	url = https://github.com/bytetriper/RAE.git
+[submodule "REG"]
+	path = REG
+	url = https://github.com/Martinser/REG.git
+[submodule "AION"]
+	path = AION
+	url = https://github.com/PolymathicAI/AION.git
+[submodule "Minuet"]
+	path = Minuet
+	url = https://github.com/alexandergagliano/Minuet.git
+[submodule "astroddpm"]
+	path = astroddpm
+	url = https://github.com/Smith42/astroddpm.git
+[submodule "GalCatDiff"]
+	path = GalCatDiff
+	url = https://github.com/stevefxz/GalCatDiff.git
+[submodule "deep_galaxy_models"]
+	path = deep_galaxy_models
+	url = https://github.com/McWilliamsCenter/deep_galaxy_models.git
+[submodule "AstroGen"]
+	path = AstroGen
+	url = https://github.com/TY-Yang3015/AstroGen.git
+[submodule "experiment_helpers"]
+	path = experiment_helpers
+	url = https://github.com/jamesBaker361/experiment_helpers.git

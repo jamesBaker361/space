@@ -1,0 +1,42 @@
+# stage 2 (after 1): train every model of the selected settings, and the morphology classifiers the consistency
+# metric needs. Shared runs (RAE stage 1, astroddpm) are submitted once. RAE stage 2 depends on stage 1 when both are
+# submitted together; AstroGen's training depends on its export.
+# usage: python scripts/gen_2_train.py [setting ...] | bash
+import os
+import sys
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+from experiment_config import selected_settings,runs,sbatch,done,DATA,TRAIN_SCRIPT,SMALL_GPU_SCRIPT,CPU_SCRIPT,ASTROGEN_ENV
+
+if not os.path.exists(DATA):
+    sys.exit(f"{DATA} missing: run scripts/gen_1_data.py first")
+submitted=set()
+for setting in selected_settings():
+    if setting!="redshift" and not os.path.exists(f"weights/classifier_{setting}/model.pt") and f"clf_{setting}" not in submitted:
+        print(sbatch(f"clf_{setting}",f"train/classifier_{setting}",f"train_classifier.py --cond {setting}",script=SMALL_GPU_SCRIPT))
+        submitted.add(f"clf_{setting}")
+    for name,r in runs(setting).items():
+        if name in submitted:
+            continue
+        if r["kind"]=="rae1":
+            if os.path.exists(f"weights/{name}/stage1.pt"):
+                continue
+        elif r["kind"]=="astrogen":
+            if done(name):
+                continue
+            print(sbatch(f"{name}_export",f"train/{name}_export",f"astrogen_run.py export --name {name}",
+                         script=f"--mem=64000 --time=04:00:00 {CPU_SCRIPT}"))
+            print(sbatch(name,f"train/{name}",f"astrogen_run.py train --name {name} --model {r['model']}",
+                         script=TRAIN_SCRIPT,after=[f"{name}_export"],env=ASTROGEN_ENV))
+            submitted.add(name)
+            continue
+        elif done(name):
+            continue
+        after=[a for a in r.get("after",[]) if a in submitted]
+        missing=[a for a in r.get("after",[]) if a not in submitted and not os.path.exists(f"weights/{a}/stage1.pt")]
+        if missing:
+            # its dependency is neither finished nor submitted in this batch (e.g. still running from an earlier
+            # submission): submit it once that one is done
+            print(f"# {name}: waiting for {missing}",file=sys.stderr)
+            continue
+        print(sbatch(name,f"train/{name}",f"{r['train']} --name {name}",script=TRAIN_SCRIPT,after=after))
+        submitted.add(name)
