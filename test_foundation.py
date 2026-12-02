@@ -6,7 +6,11 @@ import torch
 import pytest
 from testing_utils import sersic_galaxy
 
-torch.set_grad_enabled(False)
+@pytest.fixture(autouse=True)
+def no_grad():
+    # scoped to this module's tests (a module-level set_grad_enabled(False) leaks into every other test file)
+    with torch.no_grad():
+        yield
 
 
 @pytest.fixture(scope="module")

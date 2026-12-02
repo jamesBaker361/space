@@ -10,7 +10,11 @@ from models import build_sit,load_module,sit_forward,RedshiftEmbedder,null_condi
 from train_sit import sit_loss
 import samplers as S
 
-torch.set_grad_enabled(False)
+@pytest.fixture(autouse=True)
+def no_grad():
+    # scoped to this module's tests (a module-level set_grad_enabled(False) leaks into every other test file)
+    with torch.no_grad():
+        yield
 
 
 def tiny(method,num_classes=6,cond="class",z_dim=16):
