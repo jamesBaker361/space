@@ -9,4 +9,4 @@ from experiment_config import DATA,CPU_SCRIPT,sbatch
 if os.path.exists(DATA):
     print(f"# {DATA} already built",file=sys.stderr)
 else:
-    print(sbatch("data","data/build",f"data.py --out {DATA} --workers 8",script=f"--time=1-00:00:00 --mem=32000 {CPU_SCRIPT}"))
+    print(sbatch("data","data/build",f"data.py --out {DATA} --workers 4",script=f"--time=1-00:00:00 --mem=32000 {CPU_SCRIPT}"))

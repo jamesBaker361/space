@@ -78,14 +78,16 @@ def galaxy10_catalog(raw_dir:str)->dict:
     return cat
 
 
-def fetch_cutout(ra:float,dec:float,path:str,retries:int=6)->str:
-    # one cutout -> path (.npy, float32 (4,96,96)); returns a status string
+def fetch_cutout(ra:float,dec:float,path:str,retries:int=6,max_throttle:int=30)->str:
+    # one cutout -> path (.npy, float32 (4,96,96)); returns a status string. HTTP 429 (the cutout server's rate
+    # limit) waits Retry-After (or a jittered 30-300 s) and does not use up the error retries
     from astropy.io import fits
-    import urllib.request
+    import urllib.request,urllib.error,random
     if os.path.exists(path):
         return "cached"
     url=CUTOUT_URL.format(ra=ra,dec=dec)
-    for attempt in range(retries):
+    attempt,throttled,err=0,0,None
+    while attempt<retries and throttled<max_throttle:
         try:
             req=urllib.request.Request(url,headers={"User-Agent":"python-urllib (research data download)"})
             with urllib.request.urlopen(req,timeout=120) as r:
@@ -96,9 +98,20 @@ def fetch_cutout(ra:float,dec:float,path:str,retries:int=6)->str:
             np.save(path+".tmp.npy",im)
             os.replace(path+".tmp.npy",path)
             return "ok"
+        except urllib.error.HTTPError as e:
+            err=e
+            if e.code in (429,503):
+                throttled+=1
+                ra_hdr=e.headers.get("Retry-After") if e.headers else None
+                wait=float(ra_hdr) if ra_hdr and ra_hdr.strip().isdigit() else random.uniform(30,300)
+                time.sleep(wait)
+            else:
+                attempt+=1
+                time.sleep(min(60,2**attempt)*random.uniform(0.5,1.5))
         except Exception as e:
             err=e
-            time.sleep(min(60,2**attempt))
+            attempt+=1
+            time.sleep(min(60,2**attempt)*random.uniform(0.5,1.5))
     return f"failed: {err}"
 
 
@@ -182,6 +195,12 @@ def build(args):
             if (k+1)%500==0:
                 print(f"\t{k+1}/{n}",flush=True)
     failed=[i for i,s in status.items() if s.startswith("failed")]
+    if failed:
+        # last pass one at a time, so the rate limit is not hit by our own parallel requests
+        print(f"{len(failed)} cutouts failed in parallel; retrying them one at a time",flush=True)
+        for i in failed:
+            status[i]=fetch_cutout(float(cat["ra"][i]),float(cat["dec"][i]),paths[i])
+        failed=[i for i,s in status.items() if s.startswith("failed")]
     if failed:
         print(f"{len(failed)} cutouts failed (rerun to retry them), e.g. {failed[0]}: {status[failed[0]]}")
         if not args.allow_missing:
