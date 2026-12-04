@@ -23,10 +23,15 @@ for setting in selected_settings():
         elif r["kind"]=="astrogen":
             if done(name):
                 continue
-            print(sbatch(f"{name}_export",f"train/{name}_export",f"astrogen_run.py export --name {name}",
-                         script=f"--mem=64000 --time=04:00:00 {CPU_SCRIPT}"))
+            # one export for both AstroGen models (they read the same files; two exports at once clash on the lock)
+            exported=all(os.path.exists(f"data/astrogen/4x96x96_{p}.hdf5") for p in ("training","validation"))
+            if not exported and "astrogen_export" not in submitted:
+                print(sbatch("astrogen_export","train/astrogen_export",f"astrogen_run.py export --name {name}",
+                             script=f"--mem=64000 --time=04:00:00 {CPU_SCRIPT}"))
+                submitted.add("astrogen_export")
             print(sbatch(name,f"train/{name}",f"astrogen_run.py train --name {name} --model {r['model']}",
-                         script=TRAIN_SCRIPT,after=[f"{name}_export"],env=ASTROGEN_ENV))
+                         script=TRAIN_SCRIPT,after=["astrogen_export"] if "astrogen_export" in submitted else None,
+                         env=ASTROGEN_ENV))
             submitted.add(name)
             continue
         elif done(name):

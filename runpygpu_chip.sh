@@ -75,6 +75,9 @@ nvcc --version
 trap 'echo "time limit near: requeueing $SLURM_JOB_ID"; scontrol requeue $SLURM_JOB_ID' USR1
 srun python "$@" &
 wait $!
+# the job's exit code is python's, so --dependency=afterok skips dependents of a failed run
+status=$?
 echo "Running on: $(hostname)"
 echo "Allocated GPUs:"
 nvidia-smi
+exit $status

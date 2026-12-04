@@ -70,7 +70,10 @@ echo "Allocated GPUs:"
 nvidia-smi
 echo "version"
 nvcc --version
-srun python   $@
+srun python "$@"
+# the job's exit code is python's, so --dependency=afterok skips dependents of a failed run
+status=$?
 echo "Running on: $(hostname)"
 echo "Allocated GPUs:"
 nvidia-smi
+exit $status

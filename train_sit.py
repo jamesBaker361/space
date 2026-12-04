@@ -274,7 +274,7 @@ def main(args):
         step+=1
         buf["loss"].append(loss.item())
         buf["denoise"].append(denoise.mean().item())
-        buf["proj"].append(float(proj))
+        buf["proj"].append(float(proj.detach()) if torch.is_tensor(proj) else float(proj))
         if cls_loss is not None:
             buf["cls"].append(cls_loss.mean().item())
         if step%args.log_every==0:
