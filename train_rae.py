@@ -143,6 +143,12 @@ def latent_stats(rae,data,device,n,batch=64,augment=True):
 
 def stage1(args,device,dtype):
     from disc import LPIPS,build_discriminator,hinge_d_loss,vanilla_g_loss
+    import disc.dinodisc as dinodisc
+    # their discriminator's attention materializes the (785 x 785) score matrices of every block for the backward pass,
+    # which runs out of memory once the generator trains through it (GAN phase); the fused kernel computes the same
+    # softmax(q k^T * scale) v without storing them
+    dinodisc.slow_attn=lambda query,key,value,scale,attn_mask=None,dropout_p=0.0: F.scaled_dot_product_attention(
+        query,key,value,attn_mask=attn_mask,dropout_p=dropout_p,scale=scale)
     max_steps=args.max_steps or 50000
     warmup=args.warmup_steps or max_steps//16
     ema_decay=args.ema_decay or 0.9978
