@@ -158,7 +158,7 @@ def main(args):
     device=accelerator.device
     torch.manual_seed(args.seed)
     if not args.no_wandb:
-        accelerator.init_trackers(project_name=args.project_name,config=vars(args),init_kwargs={"wandb":{"name":args.name}})
+        accelerator.init_trackers(project_name=args.project_name,config=vars(args),init_kwargs={"wandb":{"name":args.name,"id":args.name.replace("/","_"),"resume":"allow"}})
 
     data=GalaxyData(args.data,"train",args.cond,args.limit)
     T=data.transform
