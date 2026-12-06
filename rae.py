@@ -54,6 +54,13 @@ class AIONRAE(nn.Module):
             d.pop(k,None)
         d.update(hidden_size=self.latent_dim,patch_size=image_size//grid,image_size=image_size,num_channels=channels)
         self.decoder=GeneralDecoder(ViTMAEConfig(**d),num_patches=self.base_patches)
+        # their decoder defaults to eager attention, which stores every (577 x 577) score matrix for the backward pass
+        # and runs out of memory; their SDPA subclass is the same math with the same parameters (so checkpoints load)
+        from stage1.decoders.decoder import ViTMAESelfAttention,ViTMAESdpaSelfAttention
+        for m in self.decoder.modules():
+            if type(m) is ViTMAESelfAttention:
+                m.__class__=ViTMAESdpaSelfAttention
+                m.attention_probs_dropout_prob=m.dropout.p
         self.noise_tau=noise_tau
         self.register_buffer("latent_mean",None)
         self.register_buffer("latent_var",None)

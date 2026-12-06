@@ -184,6 +184,9 @@ def sample(args):
 
 
 if __name__=="__main__":
+    # their trainer requires the spawn start method (AstroGen/main.py sets it the same way)
+    import multiprocessing as mp
+    mp.set_start_method("spawn",force=True)
     args=parser.parse_args()
     print(args)
     {"export":export,"train":train,"sample":sample}[args.stage](args)
