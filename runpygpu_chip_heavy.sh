@@ -63,6 +63,8 @@ export CLIP_CACHE="/umbc/rs/pi_donengel/users/jbaker15/clip_cache"
 export SDL_VIDEODRIVER=dummy
 export XDG_RUNTIME_DIR="/umbc/rs/pi_donengel/users/jbaker15/xdg_runtime"
 export TMPDIR="/umbc/rs/pi_donengel/users/jbaker15/tmp"
+# flush prints immediately so a killed job's .out still shows how far it got
+export PYTHONUNBUFFERED=1
 echo "Running on: $(hostname)"
 echo "Allocated GPUs:"
 nvidia-smi
@@ -75,6 +77,12 @@ srun python "$@" &
 wait $!
 # the job's exit code is python's, so --dependency=afterok skips dependents of a failed run
 status=$?
+# preemption on this cluster SIGTERMs the step (python exits 143) but leaves this script running; exiting now would
+# end the job as FAILED before slurm requeues it (and dependents become DependencyNeverSatisfied), so requeue here
+if [ $status -eq 143 ]; then
+    echo "python was terminated (preemption): requeueing $SLURM_JOB_ID"
+    scontrol requeue $SLURM_JOB_ID && sleep 300
+fi
 echo "Running on: $(hostname)"
 echo "Allocated GPUs:"
 nvidia-smi

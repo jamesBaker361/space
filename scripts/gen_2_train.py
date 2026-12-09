@@ -29,8 +29,10 @@ for setting in selected_settings():
                 print(sbatch("astrogen_export","train/astrogen_export",f"astrogen_run.py export --name {name}",
                              script=f"--mem=64000 --time=04:00:00 {CPU_SCRIPT}"))
                 submitted.add("astrogen_export")
+            # their loader holds the whole training set in RAM (7.6 GB) and hands a copy to each of its 4 spawned
+            # workers: the default 32 GB is not enough (the job is killed as the first epoch starts)
             print(sbatch(name,f"train/{name}",f"astrogen_run.py train --name {name} --model {r['model']}",
-                         script=TRAIN_SCRIPT,after=["astrogen_export"] if "astrogen_export" in submitted else None,
+                         script=f"--mem=96000 {TRAIN_SCRIPT}",after=["astrogen_export"] if "astrogen_export" in submitted else None,
                          env=ASTROGEN_ENV))
             submitted.add(name)
             continue
@@ -43,5 +45,8 @@ for setting in selected_settings():
             # submission): submit it once that one is done
             print(f"# {name}: waiting for {missing}",file=sys.stderr)
             continue
-        print(sbatch(name,f"train/{name}",f"{r['train']} --name {name}",script=TRAIN_SCRIPT,after=after))
+        # RAE runs out of memory on the 24 GB RTX 6000s the heavy script also allows (stage 2 at batch 128 too):
+        # keep them to the 48/80 GB cards (a command-line --constraint overrides the script's)
+        script=f"--constraint='L40S|H100|rtx_8000' {TRAIN_SCRIPT}" if r["kind"] in ("rae","rae1") else TRAIN_SCRIPT
+        print(sbatch(name,f"train/{name}",f"{r['train']} --name {name}",script=script,after=after))
         submitted.add(name)
