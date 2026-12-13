@@ -41,6 +41,7 @@ parser.add_argument("--noise_tau",type=float,default=0.8)
 parser.add_argument("--model",type=str,default="DiTDH-B",help="stage 2: DiTDH-S|B|L|XL")
 parser.add_argument("--stage1",type=str,default="",help="stage 2: the stage-1 file (default weights/<name>/stage1.pt); one decoder serves every conditioning")
 parser.add_argument("--batch_size",type=int,default=128)
+parser.add_argument("--grad_accum",type=int,default=1,help="stage 2: split each batch into this many chunks (same batch, less memory)")
 parser.add_argument("--lr",type=float,default=2e-4)
 parser.add_argument("--final_lr",type=float,default=2e-5)
 parser.add_argument("--max_steps",type=int,default=0,help="0: 50k for stage 1, 200k for stage 2")
@@ -390,10 +391,14 @@ def stage2(args,device,dtype):
         if not args.no_augment:
             flux=dihedral(flux,torch.randint(0,8,(flux.shape[0],),device=device))
         z=rae.encode(flux)
-        with torch.autocast(device_type=device.type,dtype=dtype,enabled=dtype!=torch.float32):
-            loss=transport.training_losses(net,z,dict(y=y))["loss"].mean()
         opt.zero_grad(set_to_none=True)
-        scaler.scale(loss).backward()
+        loss=0.0
+        for zc,yc in zip(z.chunk(args.grad_accum),y.chunk(args.grad_accum)):
+            with torch.autocast(device_type=device.type,dtype=dtype,enabled=dtype!=torch.float32):
+                # each chunk's mean, weighted by its share of the batch: the gradient of the full batch's mean
+                lc=transport.training_losses(net,zc,dict(y=yc))["loss"].mean()*(zc.shape[0]/z.shape[0])
+            scaler.scale(lc).backward()
+            loss=loss+lc.detach()
         scaler.unscale_(opt)
         torch.nn.utils.clip_grad_norm_(net.parameters(),args.clip_grad)
         scaler.step(opt)

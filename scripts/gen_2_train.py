@@ -31,7 +31,7 @@ for setting in selected_settings():
                 submitted.add("astrogen_export")
             # their loader holds the whole training set in RAM (7.6 GB) and hands a copy to each of its 4 spawned
             # workers: the default 32 GB is not enough (the job is killed as the first epoch starts)
-            print(sbatch(name,f"train/{name}",f"astrogen_run.py train --name {name} --model {r['model']}",
+            print(sbatch(name,f"train/{name}",f"astrogen_run.py train --name {name} --model {r['model']} --batch_size 128",
                          script=f"--mem=96000 {TRAIN_SCRIPT}",after=["astrogen_export"] if "astrogen_export" in submitted else None,
                          env=ASTROGEN_ENV))
             submitted.add(name)

@@ -52,7 +52,7 @@ def runs(setting:str)->dict:
                                          train=f"train_sit.py --method reg --encoder dinov2 --cls_norm none --cond {cond} {SIT_COMMON}")
     r["rae_aion"]=dict(kind="rae1",method="rae",train="train_rae.py --stage 1 --encoder aion --decoder ViTB --batch_size 64",shared=True)
     r[f"rae_aion_{cond}"]=dict(kind="rae",method="rae",after=["rae_aion"],
-                               train=f"train_rae.py --stage 2 --model DiTDH-B --cond {cond} --stage1 weights/rae_aion/stage1.pt --batch_size 128")
+                               train=f"train_rae.py --stage 2 --model DiTDH-B --cond {cond} --stage1 weights/rae_aion/stage1.pt --batch_size 128 --grad_accum 4")
     r["astroddpm"]=dict(kind="baseline",method="astroddpm",train="baselines.py --baseline astroddpm --cond none",shared=True,uncond=True)
     if cond in ("class","class10"):
         r[f"galcatdiff_{cond}"]=dict(kind="baseline",method="galcatdiff",train=f"baselines.py --baseline galcatdiff --cond {cond}")
