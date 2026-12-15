@@ -170,9 +170,23 @@ def sample(args):
     else:
         sampler="pmf"
         sc={"omega":7,"t_min":0.1,"t_max":0.7}
+    # their infer() builds a fresh model manager on every call, seeded from the frozen cfg["random_seed"]: every
+    # batch would start from (and the ddpm sampler step through) the same noise, so 1661 samples would be ~128
+    # noise draws that differ only in their redshift label (recall ~0). Give each batch its own seed.
+    import astrogen.interface.flax_interface as flax_interface
+    from ml_collections import ConfigDict,FrozenConfigDict
+    make_mngr=flax_interface.get_model_mngr
+    batch_seed=[0]
+
+    def seeded_mngr(cfg_,*a,**kw):
+        c=ConfigDict(cfg_.as_configdict() if hasattr(cfg_,"as_configdict") else cfg_)
+        c.random_seed=batch_seed[0]
+        return make_mngr(FrozenConfigDict(c),*a,**kw)
+    flax_interface.get_model_mngr=seeded_mngr
     out=np.zeros((len(z),)+SHAPE,np.float32)
     for s in range(0,len(z),args.infer_batch):
         e=min(s+args.infer_batch,len(z))
+        batch_seed[0]=args.seed*1_000_003+s
         out[s:e]=interface.infer(num_samples=e-s,sample_config=sc,labels=z[s:e],denormalization_mode="soft",
                                  load_stats_dir=cfg.data.stats_dir,save_output=None,verbose=False)
         print(f"\t{e}/{len(z)}",flush=True)
