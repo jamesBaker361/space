@@ -85,9 +85,36 @@ def sbatch(job:str,log:str,cmd:str,script:str=TRAIN_SCRIPT,after:list=None,env:s
         dep=f"--dependency=afterok:{ids} "
     exp=f"--export=ALL,CONDA_ENV={env} " if env else ""
     var=job.replace("-","_").replace(".","_")
+    # --parsable prints "<id>;<cluster>" for a job on another cluster (runpycpu_chip.sh's chip-cpu): keep the id, which
+    # is what --dependency takes (dependencies only work between jobs of the same cluster)
     return (f"mkdir -p slurm_chip/{os.path.dirname(log)} && JOB_{var}=$(sbatch --parsable -J {job} {dep}{exp}"
-            f"--err=slurm_chip/{log}.err --out=slurm_chip/{log}.out {script} {cmd}) && echo \"{job}: $JOB_{var}\"")
+            f"--err=slurm_chip/{log}.err --out=slurm_chip/{log}.out {script} {cmd} | cut -d';' -f1) && "
+            f"[ -n \"$JOB_{var}\" ] && echo \"{job}: $JOB_{var}\"")
 
 
 def done(name:str)->bool:
     return os.path.exists(f"weights/{name}/DONE")
+
+
+_ACTIVE=None
+
+
+def active(job:str)->bool:
+    '''
+    whether a job of this name is queued or running on any cluster (so the gen_* scripts don't submit it twice; a
+    duplicate training job would write the same checkpoint)
+    '''
+    global _ACTIVE
+    if _ACTIVE is None:
+        import subprocess,getpass
+        try:
+            out=subprocess.run(["squeue","-h","-M","all","-u",getpass.getuser(),"-o","%200j"],capture_output=True,
+                               text=True,timeout=60).stdout
+            _ACTIVE={l.strip() for l in out.splitlines() if l.strip() and not l.startswith("CLUSTER:")}
+        except (OSError,subprocess.SubprocessError):
+            print("# squeue unavailable: not checking for jobs already queued",file=sys.stderr)
+            _ACTIVE=set()
+    if job in _ACTIVE:
+        print(f"# {job}: already queued or running",file=sys.stderr)
+        return True
+    return False

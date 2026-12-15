@@ -5,7 +5,7 @@
 import os
 import sys
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from experiment_config import selected_settings,runs,sbatch,done,DATA,TRAIN_SCRIPT,SMALL_GPU_SCRIPT,CPU_SCRIPT,ASTROGEN_ENV
+from experiment_config import selected_settings,runs,sbatch,done,active,DATA,TRAIN_SCRIPT,SMALL_GPU_SCRIPT,CPU_SCRIPT,ASTROGEN_ENV
 
 if not os.path.exists(DATA):
     sys.exit(f"{DATA} missing: run scripts/gen_1_data.py first")
@@ -14,11 +14,12 @@ submitted=set()
 # needs about twice ddpm's memory per image (38.7 GB at 128)
 ASTROGEN_BATCH={"ddpm":128,"pmf":64}
 for setting in selected_settings():
-    if setting!="redshift" and not os.path.exists(f"weights/classifier_{setting}/model.pt") and f"clf_{setting}" not in submitted:
+    if setting!="redshift" and not os.path.exists(f"weights/classifier_{setting}/model.pt") and f"clf_{setting}" not in submitted \
+            and not active(f"clf_{setting}"):
         print(sbatch(f"clf_{setting}",f"train/classifier_{setting}",f"train_classifier.py --cond {setting}",script=SMALL_GPU_SCRIPT))
         submitted.add(f"clf_{setting}")
     for name,r in runs(setting).items():
-        if name in submitted:
+        if name in submitted or active(name):
             continue
         if r["kind"]=="rae1":
             if os.path.exists(f"weights/{name}/stage1.pt"):
@@ -28,7 +29,7 @@ for setting in selected_settings():
                 continue
             # one export for both AstroGen models (they read the same files; two exports at once clash on the lock)
             exported=all(os.path.exists(f"data/astrogen/4x96x96_{p}.hdf5") for p in ("training","validation"))
-            if not exported and "astrogen_export" not in submitted:
+            if not exported and "astrogen_export" not in submitted and not active("astrogen_export"):
                 print(sbatch("astrogen_export","train/astrogen_export",f"astrogen_run.py export --name {name}",
                              script=f"--mem=64000 --time=04:00:00 {CPU_SCRIPT}"))
                 submitted.add("astrogen_export")
