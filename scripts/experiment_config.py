@@ -22,7 +22,7 @@ SMALL_GPU_SCRIPT="runpygpu_chip.sh"         # classifiers, sampling, evaluation
 CPU_SCRIPT="runpycpu_chip.sh"
 ASTROGEN_ENV="astrogen"                     # conda env from scripts/setup_astrogen_env.sh
 # EMA snapshots kept for the convergence curve (train_sit/train_rae --snapshot_every 25000, 200k steps)
-SNAPSHOTS=[25000,50000,100000,150000]
+SNAPSHOTS=[25000,50000,100000,150000,175000]
 
 SIT_COMMON="--model SiT-B/4 --encoder_depth 4 --batch_size 128 --max_steps 200000"
 # each method's published guided sampler (sample.py flags); RAE's best uses autoguidance, which needs a second model
