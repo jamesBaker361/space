@@ -10,7 +10,7 @@ import os
 import sys
 import glob
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from experiment_config import (selected_settings,runs,sbatch,done,active,GUIDED,SNAPSHOTS,SMALL_GPU_SCRIPT,TRAIN_SCRIPT,
+from experiment_config import (selected_settings,runs,sbatch,done,active,GUIDED,SNAPSHOTS,REPORT_STEP,SMALL_GPU_SCRIPT,TRAIN_SCRIPT,
                                CPU_SCRIPT,ASTROGEN_ENV)
 
 ASTRO_CPU=f"--mem=32000 --time=2-00:00:00 {CPU_SCRIPT}"
@@ -84,7 +84,9 @@ for setting in selected_settings():
             tags.append(("final_guided",f"--tag guided {GUIDED[r['method']]}",True))
         for step in SNAPSHOTS:
             if os.path.exists(f"weights/{name}/ema_{step:07d}.pt"):
-                tags.append((str(step),f"--step {step}",False))
+                tags.append((str(step),f"--step {step}",step==REPORT_STEP))
+                if step==REPORT_STEP and r["method"] in GUIDED:
+                    tags.append((f"{step}_guided",f"--step {step} --tag guided {GUIDED[r['method']]}",True))
         for tag,flags,final in tags:
             samples=f"{out_dir}/samples_{tag}.npz"
             job=f"{name}_{setting}_{tag}"

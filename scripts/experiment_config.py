@@ -23,6 +23,9 @@ CPU_SCRIPT="runpycpu_chip.sh"
 ASTROGEN_ENV="astrogen"                     # conda env from scripts/setup_astrogen_env.sh
 # EMA snapshots kept for the convergence curve (train_sit/train_rae --snapshot_every 25000, 200k steps)
 SNAPSHOTS=[25000,50000,100000,150000,175000]
+# the step every SiT/REPA/REG/RAE run is reported at: sit_plain_class and reg_dinov2_class diverge in bf16 after
+# ~176k-195k, so this snapshot gets the full evaluation (guided samples + the CPU astro metrics) like the final one
+REPORT_STEP=175000
 
 SIT_COMMON="--model SiT-B/4 --encoder_depth 4 --batch_size 128 --max_steps 200000"
 # each method's published guided sampler (sample.py flags); RAE's best uses autoguidance, which needs a second model
