@@ -95,8 +95,10 @@ for setting in selected_settings():
                 if active(f"sample_{job}"):
                     continue
                 eval_cond=f"--eval_cond {setting}" if r.get("uncond") else ""
-                print(sbatch(f"sample_{job}",f"sample/{job}",f"sample.py --run {name} {eval_cond} {flags}",
-                             script=SMALL_GPU_SCRIPT))
+                # RAE sampling (AION encoder + ViT decoder + DiTDH, CFG-doubled batch) runs out of memory on the 11 GB
+                # 2080 Tis of the small-GPU script: use the 48/80 GB cards, like its training
+                script=f"--constraint='L40S|H100|rtx_8000' {TRAIN_SCRIPT}" if r["kind"]=="rae" else SMALL_GPU_SCRIPT
+                print(sbatch(f"sample_{job}",f"sample/{job}",f"sample.py --run {name} {eval_cond} {flags}",script=script))
                 after=[f"sample_{job}"]
             for line in evaluate_jobs(job,samples,final,after,ref_jobs):
                 print(line)
