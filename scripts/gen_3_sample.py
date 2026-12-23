@@ -73,8 +73,9 @@ for setting in selected_settings():
             if not os.path.exists(samples):
                 if active(f"sample_{job}"):
                     continue
+                # pmf sampling runs out of memory on the 24 GB RTX 6000s TRAIN_SCRIPT also allows: 48/80 GB cards only
                 print(sbatch(f"sample_{job}",f"sample/{job}",f"astrogen_run.py sample --name {name} --model {r['model']}",
-                             script=TRAIN_SCRIPT,env=ASTROGEN_ENV))
+                             script=f"--constraint='L40S|H100|rtx_8000' {TRAIN_SCRIPT}",env=ASTROGEN_ENV))
                 after=[f"sample_{job}"]
             for line in evaluate_jobs(job,samples,True,after,ref_jobs):
                 print(line)
