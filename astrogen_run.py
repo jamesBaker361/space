@@ -43,6 +43,10 @@ parser.add_argument("--batch_size",type=int,default=0,help="0: theirs (512)")
 parser.add_argument("--sampler",type=str,default="",help="ddpm: ddpm|ddim|dpm++|deis (default ddpm, their best)")
 parser.add_argument("--infer_batch",type=int,default=128)
 parser.add_argument("--n_rep",type=int,default=1)
+parser.add_argument("--omega",type=float,default=7.,help="pmf: CFG scale (theirs 7)")
+parser.add_argument("--t_min",type=float,default=0.1,help="pmf: CFG interval (theirs [0.1, 0.7])")
+parser.add_argument("--t_max",type=float,default=0.7)
+parser.add_argument("--tag",type=str,default="",help="output suffix: samples_final_<tag>.npz (diagnostic sweeps)")
 parser.add_argument("--seed",type=int,default=0)
 parser.add_argument("--overwrite",action="store_true")
 
@@ -169,7 +173,7 @@ def sample(args):
             "deis":{"guidance_scale":0.,"sampler":"deis","num_sampling_steps":30}}[sampler]
     else:
         sampler="pmf"
-        sc={"omega":7,"t_min":0.1,"t_max":0.7}
+        sc={"omega":args.omega,"t_min":args.t_min,"t_max":args.t_max}
     # their infer() builds a fresh model manager on every call, seeded from the frozen cfg["random_seed"]: every
     # batch would start from (and the ddpm sampler step through) the same noise, so 1661 samples would be ~128
     # noise draws that differ only in their redshift label (recall ~0). Give each batch its own seed.
@@ -191,10 +195,18 @@ def sample(args):
                                  load_stats_dir=cfg.data.stats_dir,save_output=None,verbose=False)
         print(f"\t{e}/{len(z)}",flush=True)
     y=torch.from_numpy(out).permute(0,3,1,2).contiguous()
+    # pixel statistics against the real test images in the same (normalized) space: a quick sanity check
+    real=test.transform.forward(test.flux)
+    for b in range(y.shape[1]):
+        q=lambda t:np.percentile(t[:,b].numpy(),[1,50,99]).round(3).tolist()
+        print(f"\tband {b}: samples mean {y[:,b].mean():.3f} std {y[:,b].std():.3f} p1/50/99 {q(y)} | "
+              f"real mean {real[:,b].mean():.3f} std {real[:,b].std():.3f} p1/50/99 {q(real)}",flush=True)
     from sample import save_samples
     suffix="" if sampler in ("ddpm","pmf") else f"_{sampler}"
+    suffix+=f"_{args.tag}" if args.tag else ""
     save_samples(os.path.join(args.output_dir,args.name),f"final{suffix}",y,test,ref,
-                 {"method":f"astrogen_{args.model}","sampler":sampler,"cond":"redshift","num_classes":0})
+                 {"method":f"astrogen_{args.model}","sampler":sampler,"cond":"redshift","num_classes":0,
+                  **({"omega":args.omega,"t_min":args.t_min,"t_max":args.t_max} if args.model=="pmf" else {})})
 
 
 if __name__=="__main__":
