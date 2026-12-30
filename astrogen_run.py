@@ -21,6 +21,12 @@ stages:
     python astrogen_run.py sample --name astrogen_ddpm --model ddpm --sampler ddpm
 the sample stage writes outputs/<name>/samples_final[_<sampler>].npz in sample.py's format, one sample per test
 galaxy conditioned on its redshift (the matched pairs their BCD metric needs)
+
+--zero_pad (pmf): their pMF UNet pads every convolution circularly and has no positional embedding, so the network is
+translation-equivariant on a torus and a one-step sample from i.i.d. noise can only be a stationary texture: at 96x96
+it tiles galaxy-like blobs 2-3 times per image (FID ~185 at every omega, scripts/grid.py). --zero_pad swaps circular
+for zero ("SAME") padding in every flax Conv, as their ddpm UNet does at its input, so the borders give the network
+position (parameter shapes unchanged). train writes weights/<name>/ZERO_PAD and sample turns the patch on from it.
 '''
 import os
 import sys
@@ -47,8 +53,50 @@ parser.add_argument("--omega",type=float,default=7.,help="pmf: CFG scale (theirs
 parser.add_argument("--t_min",type=float,default=0.1,help="pmf: CFG interval (theirs [0.1, 0.7])")
 parser.add_argument("--t_max",type=float,default=0.7)
 parser.add_argument("--tag",type=str,default="",help="output suffix: samples_final_<tag>.npz (diagnostic sweeps)")
+parser.add_argument("--zero_pad",action="store_true",help="zero instead of circular conv padding (see above)")
 parser.add_argument("--seed",type=int,default=0)
 parser.add_argument("--overwrite",action="store_true")
+
+
+def patch_padding():
+    # every AstroGen module looks up nnx.Conv at construction time: replace it with a subclass that maps circular
+    # padding to zero padding. Applied on import when ASTROGEN_ZERO_PAD is set, so spawned workers get it too.
+    from flax import nnx
+    if getattr(nnx.Conv,"_zero_pad",False):
+        return
+    base=nnx.Conv
+
+    class ZeroPadConv(base):
+        _zero_pad=True
+
+        def __init__(self,*a,padding="SAME",**kw):
+            if isinstance(padding,str) and padding.upper()=="CIRCULAR":
+                padding="SAME"
+            super().__init__(*a,padding=padding,**kw)
+    nnx.Conv=ZeroPadConv
+    print("zero padding: circular convolutions in AstroGen use SAME padding",flush=True)
+
+
+if os.environ.get("ASTROGEN_ZERO_PAD")=="1":
+    patch_padding()
+
+
+def zero_pad(args)->bool:
+    # train: from the flag (recorded in weights/<name>/ZERO_PAD); sample: from the record, so the two can't disagree
+    marker=os.path.join(args.save_dir,args.name,"ZERO_PAD")
+    if args.stage=="train":
+        if os.path.exists(os.path.join(args.save_dir,args.name,"DONE")) and args.zero_pad!=os.path.exists(marker):
+            raise SystemExit(f"--zero_pad={args.zero_pad} but {args.name} was trained with the other padding")
+        os.makedirs(os.path.dirname(marker),exist_ok=True)
+        if args.zero_pad:
+            open(marker,"w").write("zero padding\n")
+        elif os.path.exists(marker):
+            os.remove(marker)
+        return args.zero_pad
+    on=os.path.exists(marker)
+    if args.zero_pad and not on:
+        raise SystemExit(f"--zero_pad given but {marker} is missing: {args.name} was trained with circular padding")
+    return on
 
 
 def export(args):
@@ -206,6 +254,7 @@ def sample(args):
     suffix+=f"_{args.tag}" if args.tag else ""
     save_samples(os.path.join(args.output_dir,args.name),f"final{suffix}",y,test,ref,
                  {"method":f"astrogen_{args.model}","sampler":sampler,"cond":"redshift","num_classes":0,
+                  "zero_pad":os.environ.get("ASTROGEN_ZERO_PAD")=="1",
                   **({"omega":args.omega,"t_min":args.t_min,"t_max":args.t_max} if args.model=="pmf" else {})})
 
 
@@ -215,5 +264,8 @@ if __name__=="__main__":
     mp.set_start_method("spawn",force=True)
     args=parser.parse_args()
     print(args)
+    if args.stage!="export" and zero_pad(args):
+        os.environ["ASTROGEN_ZERO_PAD"]="1"
+        patch_padding()
     {"export":export,"train":train,"sample":sample}[args.stage](args)
     print("all done!")

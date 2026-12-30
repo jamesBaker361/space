@@ -63,6 +63,8 @@ def runs(setting:str)->dict:
     if cond=="redshift":
         for m in ("ddpm","pmf"):
             r[f"astrogen_{m}"]=dict(kind="astrogen",method=f"astrogen_{m}",model=m)
+        # pmf with zero instead of circular padding: the circular one can only make tiled textures (astrogen_run.py)
+        r["astrogen_pmf_zp"]=dict(kind="astrogen",method="astrogen_pmf",model="pmf",zero_pad=True)
     for v in r.values():
         v["cond"]=cond
     return r

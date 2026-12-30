@@ -40,7 +40,7 @@ for setting in selected_settings():
             # their loader holds the whole training set in RAM (7.6 GB) and hands a copy to each of its 4 spawned
             # workers: the default 32 GB is not enough (the job is killed as the first epoch starts).
             # pmf at batch 64 needs ~26 GB of GPU memory (OOM on a 24 GB RTX 6000): keep AstroGen to the 48/80 GB cards
-            print(sbatch(name,f"train/{name}",f"astrogen_run.py train --name {name} --model {r['model']} --batch_size {ASTROGEN_BATCH[r['model']]} --max_epochs {ASTROGEN_EPOCHS[r['model']]}",
+            print(sbatch(name,f"train/{name}",f"astrogen_run.py train --name {name} --model {r['model']} --batch_size {ASTROGEN_BATCH[r['model']]} --max_epochs {ASTROGEN_EPOCHS[r['model']]}"+(" --zero_pad" if r.get("zero_pad") else ""),
                          script=f"--mem=96000 --constraint='L40S|H100|rtx_8000' {TRAIN_SCRIPT}",after=["astrogen_export"] if "astrogen_export" in submitted else None,
                          env=ASTROGEN_ENV))
             submitted.add(name)
