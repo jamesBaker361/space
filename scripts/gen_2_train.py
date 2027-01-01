@@ -17,6 +17,9 @@ ASTROGEN_BATCH={"ddpm":128,"pmf":64}
 # 6.8k galaxies (FID 181, val loss flat): 150 epochs = ~121k steps, ~63 h on an L40S (their trainer can't resume, so
 # it has to fit in one 3-day job)
 ASTROGEN_EPOCHS={"ddpm":0,"pmf":150}
+# pmf's 150 epochs (~121k steps) take ~25 h on an H100 (0.75 s/step) but ~5 days elsewhere (3.6 s/step on g20-13),
+# past the 3-day limit, and their trainer can't resume (a requeue starts over): H100 only for pmf
+ASTROGEN_GPUS={"ddpm":"L40S|H100|rtx_8000","pmf":"H100"}
 for setting in selected_settings():
     if setting!="redshift" and not os.path.exists(f"weights/classifier_{setting}/model.pt") and f"clf_{setting}" not in submitted \
             and not active(f"clf_{setting}"):
@@ -41,7 +44,7 @@ for setting in selected_settings():
             # workers: the default 32 GB is not enough (the job is killed as the first epoch starts).
             # pmf at batch 64 needs ~26 GB of GPU memory (OOM on a 24 GB RTX 6000): keep AstroGen to the 48/80 GB cards
             print(sbatch(name,f"train/{name}",f"astrogen_run.py train --name {name} --model {r['model']} --batch_size {ASTROGEN_BATCH[r['model']]} --max_epochs {ASTROGEN_EPOCHS[r['model']]}"+(" --zero_pad" if r.get("zero_pad") else ""),
-                         script=f"--mem=96000 --constraint='L40S|H100|rtx_8000' {TRAIN_SCRIPT}",after=["astrogen_export"] if "astrogen_export" in submitted else None,
+                         script=f"--mem=96000 --constraint='{ASTROGEN_GPUS[r['model']]}' {TRAIN_SCRIPT}",after=["astrogen_export"] if "astrogen_export" in submitted else None,
                          env=ASTROGEN_ENV))
             submitted.add(name)
             continue
